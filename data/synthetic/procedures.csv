@@ -1,0 +1,4 @@
+procedure_id,description
+PROC-001,Synthetic imaging procedure
+PROC-002,Synthetic outpatient surgery
+PROC-003,Synthetic therapy session
