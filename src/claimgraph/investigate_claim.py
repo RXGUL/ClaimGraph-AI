@@ -36,6 +36,7 @@ def serialise(value):
     return str(value)
 
 
+
 def investigate_claim(claim_id):
     if not NEO4J_PASSWORD:
         raise RuntimeError("NEO4J_PASSWORD is not set.")
@@ -47,9 +48,12 @@ def investigate_claim(claim_id):
 
         driver.verify_connectivity()
 
-        with driver.session(database="neo4j") as session:
+        with driver.session(
+            database=os.getenv("NEO4J_DATABASE", "neo4j")
+        ) as session:
             records = session.run(QUERY, claim_id=claim_id)
             return [record.data() for record in records]
+
 
 
 if __name__ == "__main__":
