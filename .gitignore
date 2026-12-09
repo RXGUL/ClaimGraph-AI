@@ -22,3 +22,6 @@ claimgraph_test_report.json
 *.egg-info/
 build/
 dist/
+.venv-onnx/
+# Temporary backup files
+*.bak

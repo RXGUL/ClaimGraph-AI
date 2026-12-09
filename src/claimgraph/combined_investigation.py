@@ -8,7 +8,6 @@ from claimgraph.claim_evidence_store import load_claim_evidence
 from claimgraph.claim_evidence_verifier import verify_claim_evidence
 from claimgraph.claim_evidence_store import load_claim_evidence
 from pgvector.psycopg import register_vector
-from sentence_transformers import SentenceTransformer
 from claimgraph.claim_evidence_verifier import verify_claim_evidence
 from claimgraph.investigate_claim import investigate_claim
 from claimgraph.evidence_validator import validate_policy
@@ -44,8 +43,43 @@ MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 def find_policy_evidence(question, policy_plan_id, limit=3):
     """Retrieve semantically relevant and supporting policy evidence."""
 
-    model = SentenceTransformer(MODEL_NAME)
-    embedding = model.encode(question).tolist()
+    if os.getenv("EMBEDDING_MODE", "local") == "precomputed":
+        import json
+        from pathlib import Path
+
+        embeddings_path = (
+            Path(__file__).resolve().parents[2]
+            / "precomputed_query_embeddings.json"
+        )
+
+        with embeddings_path.open(encoding="utf-8") as f:
+            saved_embeddings = json.load(f)
+
+        procedure = next(
+            (
+                name
+                for name in saved_embeddings
+                if question == (
+                    "What coverage, prior authorisation, "
+                    "provider network and cost-sharing rules "
+                    f"apply to {name}?"
+                )
+            ),
+            None,
+        )
+
+        if procedure is None:
+            raise ValueError(
+                "No precomputed embedding exists for this investigation question."
+            )
+
+        embedding = saved_embeddings[procedure]
+
+    else:
+        from sentence_transformers import SentenceTransformer
+
+        model = SentenceTransformer(MODEL_NAME)
+        embedding = model.encode(question).tolist()
 
     sql = """
         SELECT
