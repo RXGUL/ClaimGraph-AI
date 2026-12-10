@@ -47,16 +47,18 @@ def find_policy_evidence(question, policy_plan_id, limit=3):
         import json
         from pathlib import Path
 
-        
+        embeddings_path = Path(
+            os.environ.get(
+                "PRECOMPUTED_EMBEDDINGS_PATH",
+                str(
+                    Path(__file__).resolve().parent
+                    / "precomputed_query_embeddings.json"
+                ),
+            )
+        ).resolve()
 
-        embeddings_path = Path(os.environ.get(
-            "PRECOMPUTED_EMBEDDINGS_PATH",
-            "precomputed_query_embeddings.json"
-        )).resolve()
-
-
-        
-        embeddings_path = Path(__file__).resolve().parent / "precomputed_query_embeddings.json"
+        with embeddings_path.open("r", encoding="utf-8") as f:
+            saved_embeddings = json.load(f)
 
         procedure = next(
             (
