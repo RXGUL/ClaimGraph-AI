@@ -419,3 +419,77 @@ def get_claim_evidence(claim_id: str):
         "checks": checks,
         "all_evidence_verified": verification["all_evidence_verified"],
     }
+
+# ============================================================
+# PUBLIC PORTFOLIO DEMO
+# Synthetic claim only — existing API remains authenticated.
+# ============================================================
+
+import threading
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+DEMO_CLAIM_ID = "CLM-00434"
+_demo_lock = threading.Lock()
+
+FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+
+
+def validate_demo_claim(claim_id: str):
+    if claim_id != DEMO_CLAIM_ID:
+        raise HTTPException(
+            status_code=404,
+            detail="This demo supports CLM-00434 only.",
+        )
+
+
+@app.get("/api/claims/{claim_id}/investigation")
+def demo_investigation(claim_id: str):
+    validate_demo_claim(claim_id)
+
+    if not _demo_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="A demo investigation is already running.",
+        )
+
+    try:
+        return get_investigation(claim_id)
+    finally:
+        _demo_lock.release()
+
+
+@app.get("/api/claims/{claim_id}/graph")
+def demo_graph(claim_id: str):
+    validate_demo_claim(claim_id)
+    return get_graph_visualisation(claim_id)
+
+
+@app.get("/api/claims/{claim_id}/evidence")
+def demo_evidence(claim_id: str):
+    validate_demo_claim(claim_id)
+    return get_claim_evidence(claim_id)
+
+
+@app.get("/api/claims/{claim_id}/explanation")
+def demo_explanation(claim_id: str):
+    validate_demo_claim(claim_id)
+    return get_ai_explanation(claim_id)
+
+
+@app.get("/api/claims/{claim_id}/patient-explanation")
+def demo_patient_explanation(claim_id: str):
+    validate_demo_claim(claim_id)
+    return get_patient_explanation(claim_id)
+
+
+if FRONTEND_DIST.is_dir():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=FRONTEND_DIST / "assets"),
+        name="frontend-assets",
+    )
+
+    @app.get("/app")
+    def frontend_home():
+        return FileResponse(FRONTEND_DIST / "index.html")
