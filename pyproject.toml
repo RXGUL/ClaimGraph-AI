@@ -26,3 +26,6 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+claimgraph = ["precomputed_query_embeddings.json"]
