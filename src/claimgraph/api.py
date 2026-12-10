@@ -138,18 +138,20 @@ def get_investigation(claim_id: str):
         )
 
     
+    
     if result.returncode != 0:
-    logging.error(
-        "Investigation failed for %s (exit code %s)\nSTDERR:\n%s",
-        claim_id,
-        result.returncode,
-        result.stderr[-4000:],
-    )
+        logging.error(
+            "Investigation failed for %s (exit code %s)\nSTDERR:\n%s",
+            claim_id,
+            result.returncode,
+            result.stderr[-4000:],
+        )
 
-    raise HTTPException(
-        status_code=503,
-        detail="Investigation service unavailable.",
-    )
+        raise HTTPException(
+            status_code=503,
+            detail="Investigation service unavailable.",
+        )
+
 
 
     if not report_path.exists():
