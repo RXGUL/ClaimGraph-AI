@@ -1,12 +1,46 @@
+
+import hmac
 import json
+import logging
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-from fastapi import HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.security import APIKeyHeader
 
-from fastapi import FastAPI
+
+# ============================================================
+# API KEY AUTHENTICATION
+# ============================================================
+
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False,
+)
+
+
+def require_api_key(
+    provided_key: str | None = Security(api_key_header),
+):
+    expected_key = os.getenv("CLAIMGRAPH_API_KEY")
+
+    if (
+        not expected_key
+        or not provided_key
+        or not hmac.compare_digest(provided_key, expected_key)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key.",
+        )
+
+
+# ============================================================
+# FASTAPI APPLICATION
+# ============================================================
 
 app = FastAPI(
     title="ClaimGraph AI",
@@ -14,6 +48,21 @@ app = FastAPI(
     version="0.1.0",
 )
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def validate_claim_id(claim_id: str):
+    """Validate synthetic claim ID format."""
+    if not re.fullmatch(r"CLM-\d{5}", claim_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid claim ID format.",
+        )
+
+
+# ============================================================
+# PUBLIC ENDPOINTS
+# ============================================================
 
 @app.get("/")
 def home():
@@ -31,32 +80,29 @@ def health():
         "service": "claimgraph-api",
     }
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+# ============================================================
+# CLAIM INVESTIGATION
+# ============================================================
 
-@app.get("/claims/{claim_id}/investigation")
+@app.get(
+    "/claims/{claim_id}/investigation",
+    dependencies=[Depends(require_api_key)],
+)
 def get_investigation(claim_id: str):
     """Run an investigation and return its structured report."""
 
-    # Restrict IDs to the synthetic dataset format.
-    import re
-
-    if not re.fullmatch(r"CLM-\d{5}", claim_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid claim ID format.",
-        )
+    validate_claim_id(claim_id)
 
     report_path = PROJECT_ROOT / f"investigation_{claim_id}.json"
 
-    # Remove previous outputs before starting a new investigation.
-    # This prevents stale reports and explanations being reused.
     output_paths = [
         report_path,
         PROJECT_ROOT / f"investigation_{claim_id}_ai.txt",
         PROJECT_ROOT / f"investigation_{claim_id}_patient.txt",
     ]
 
+    # Prevent stale outputs from being reused.
     for output_path in output_paths:
         try:
             output_path.unlink(missing_ok=True)
@@ -65,6 +111,7 @@ def get_investigation(claim_id: str):
                 status_code=503,
                 detail="Unable to prepare investigation output files.",
             )
+
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT / "src")
 
@@ -83,20 +130,19 @@ def get_investigation(claim_id: str):
             timeout=180,
             check=False,
         )
+
     except subprocess.TimeoutExpired:
         raise HTTPException(
             status_code=504,
             detail="Investigation timed out.",
         )
 
-
-
     if result.returncode != 0:
-        print("\n========== INVESTIGATION FAILED ==========", flush=True)
-        print("Return code:", result.returncode, flush=True)
-        print("STDOUT:", result.stdout, flush=True)
-        print("STDERR:", result.stderr, flush=True)
-        print("==========================================\n", flush=True)
+        logging.error(
+            "Investigation failed for %s: %s",
+            claim_id,
+            result.returncode,
+        )
 
         raise HTTPException(
             status_code=503,
@@ -120,17 +166,19 @@ def get_investigation(claim_id: str):
 
     return report
 
-@app.get("/claims/{claim_id}/explanation")
+
+# ============================================================
+# AI-GENERATED EXPLANATION
+# ============================================================
+
+@app.get(
+    "/claims/{claim_id}/explanation",
+    dependencies=[Depends(require_api_key)],
+)
 def get_ai_explanation(claim_id: str):
-    """Return the previously generated AI explanation."""
+    """Return a validated AI-generated explanation."""
 
-    import re
-
-    if not re.fullmatch(r"CLM-\d{5}", claim_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid claim ID format.",
-        )
+    validate_claim_id(claim_id)
 
     report_path = PROJECT_ROOT / f"investigation_{claim_id}.json"
     explanation_path = (
@@ -173,17 +221,19 @@ def get_ai_explanation(claim_id: str):
         "validation": "PASSED",
     }
 
-@app.get("/claims/{claim_id}/patient-explanation")
+
+# ============================================================
+# PATIENT-FRIENDLY EXPLANATION
+# ============================================================
+
+@app.get(
+    "/claims/{claim_id}/patient-explanation",
+    dependencies=[Depends(require_api_key)],
+)
 def get_patient_explanation(claim_id: str):
-    """Return a validated, patient-friendly claim explanation."""
+    """Return a validated patient-friendly explanation."""
 
-    import re
-
-    if not re.fullmatch(r"CLM-\d{5}", claim_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid claim ID format.",
-        )
+    validate_claim_id(claim_id)
 
     report_path = PROJECT_ROOT / f"investigation_{claim_id}.json"
     explanation_path = (
@@ -227,25 +277,29 @@ def get_patient_explanation(claim_id: str):
         "patient_explanation": explanation,
         "validation": "PASSED",
     }
-@app.get("/claims/{claim_id}/graph")
+
+
+# ============================================================
+# KNOWLEDGE GRAPH VISUALISATION
+# ============================================================
+
+@app.get(
+    "/claims/{claim_id}/graph",
+    dependencies=[Depends(require_api_key)],
+)
 def get_graph_visualisation(claim_id: str):
     """Return graph nodes and relationships for a claim."""
 
-    import re
-    from fastapi import HTTPException
-    from claimgraph.graph_service import get_claim_graph
+    validate_claim_id(claim_id)
 
-    if not re.fullmatch(r"CLM-\d{5}", claim_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid claim ID format.",
-        )
+    from claimgraph.graph_service import get_claim_graph
 
     try:
         graph = get_claim_graph(claim_id)
+
     except Exception:
-        import logging
         logging.exception("Knowledge graph retrieval failed")
+
         raise HTTPException(
             status_code=503,
             detail="Knowledge graph service unavailable.",
@@ -258,28 +312,32 @@ def get_graph_visualisation(claim_id: str):
         )
 
     return graph
-@app.get("/claims/{claim_id}/evidence")
+
+
+# ============================================================
+# CLAIM EVIDENCE VERIFICATION
+# ============================================================
+
+@app.get(
+    "/claims/{claim_id}/evidence",
+    dependencies=[Depends(require_api_key)],
+)
 def get_claim_evidence(claim_id: str):
     """Retrieve and validate synthetic claim-level evidence."""
 
-    import re
-    import logging
+    validate_claim_id(claim_id)
 
     from claimgraph.claim_evidence_store import load_claim_evidence
     from claimgraph.claim_evidence_verifier import verify_claim_evidence
     from claimgraph.graph_service import get_claim_graph
 
-    if not re.fullmatch(r"CLM-\d{5}", claim_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid claim ID format.",
-        )
-
-    # Retrieve the authoritative claim from Neo4j.
+    # Retrieve the claim from Neo4j.
     try:
         graph = get_claim_graph(claim_id)
+
     except Exception:
         logging.exception("Knowledge graph retrieval failed")
+
         raise HTTPException(
             status_code=503,
             detail="Knowledge graph service unavailable.",
@@ -308,31 +366,34 @@ def get_claim_evidence(claim_id: str):
             detail="Claim service date unavailable.",
         )
 
-    # Retrieve stored evidence from PostgreSQL.
+    # Retrieve evidence from PostgreSQL.
     try:
         evidence = load_claim_evidence(claim_id)
+
     except Exception:
         logging.exception("Claim evidence retrieval failed")
+
         raise HTTPException(
             status_code=503,
             detail="Evidence storage unavailable.",
         )
 
-    # Validate against the actual claim ID and service date.
+    # Validate evidence against claim information.
     try:
         verification = verify_claim_evidence(
             claim_id=claim_id,
             service_date=str(service_date),
             evidence=evidence,
         )
+
     except (ValueError, TypeError):
         logging.exception("Claim evidence verification failed")
+
         raise HTTPException(
             status_code=503,
             detail="Claim evidence verification unavailable.",
         )
 
-    # Preserve the existing frontend response structure.
     checks = {}
 
     for evidence_type, result in verification["checks"].items():
