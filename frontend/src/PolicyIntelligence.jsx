@@ -77,7 +77,22 @@ export default function PolicyIntelligence({ claimId }) {
   const verified =
     report?.evidence_sufficiency?.verified_evidence || [];
 
-  const counts = report?.policy_evidence || {};
+  
+const counts = {
+  direct: evidence.filter(
+    (policy) => policy.structured_category === "DIRECT"
+  ).length,
+  supporting: evidence.filter(
+    (policy) => policy.structured_category === "SUPPORTING"
+  ).length,
+  other: evidence.filter(
+    (policy) =>
+      !["DIRECT", "SUPPORTING"].includes(
+        policy.structured_category
+      )
+  ).length,
+};
+
 
   return (
     <div className="pi-page">
