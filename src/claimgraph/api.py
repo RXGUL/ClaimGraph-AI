@@ -139,7 +139,47 @@ def get_investigation(claim_id: str):
 
     
     
+    # Report AI generation status without logging claim details.
+    for line in result.stdout.splitlines():
+        if line.startswith((
+            "AI explanation unavailable:",
+            "Patient explanation unavailable:",
+            "AI explanation saved:",
+            "Patient explanation saved:",
+        )):
+            # Avoid exposing provider error details or credentials.
+            if "unavailable:" in line:
+                logging.warning(
+                    "Explanation generation failed: %s",
+                    line.split(":", 1)[0],
+                )
+            else:
+                logging.info("%s", line)
+
+    # Report AI generation status without logging claim details.
+    for line in result.stdout.splitlines():
+        if line.startswith((
+            "AI explanation unavailable:",
+            "Patient explanation unavailable:",
+            "AI explanation saved:",
+            "Patient explanation saved:",
+        )):
+            # Avoid exposing provider error details or credentials.
+            if "unavailable:" in line:
+                logging.warning(
+                    "Explanation generation failed: %s",
+                    line.split(":", 1)[0],
+                )
+            else:
+                logging.info("%s", line)
+   if result.stdout:
+    logging.warning(
+        "Investigation output for %s:\n%s",
+        claim_id,
+        result.stdout[-6000:],
+    )
     if result.returncode != 0:
+    
         logging.error(
             "Investigation failed for %s (exit code %s)\nSTDERR:\n%s",
             claim_id,
