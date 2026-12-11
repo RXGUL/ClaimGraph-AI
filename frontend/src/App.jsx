@@ -336,10 +336,10 @@ async function investigate() {
 </div>
         <div className="sidebar-note">
           <span className="online-dot" />
-          Local development
+          Live application
           <br />
           <small>
-            Connected to your FastAPI service through Vite
+            Connected to ClaimGraph AI services
           </small>
         </div>
       </aside>
@@ -370,7 +370,7 @@ async function investigate() {
 
           <div className="topbar-pill">
             <span className="online-dot" />
-            Development
+            Production
           </div>
         </header>
 

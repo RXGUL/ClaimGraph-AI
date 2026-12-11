@@ -310,11 +310,23 @@ export default function KnowledgeGraph({ claimId }) {
                         </span>
 
                         <strong>
-                          {value === null
-                            ? "Not available"
-                            : typeof value === "object"
-                              ? JSON.stringify(value)
-                              : String(value)}
+                        
+{value === null || value === undefined
+  ? "Not available"
+  : typeof value === "object" &&
+      Number.isInteger(value._Date__ordinal)
+    ? new Date(
+        (value._Date__ordinal - 719163) * 86400000
+      ).toLocaleDateString("en-AU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : typeof value === "object"
+      ? JSON.stringify(value)
+      : String(value)}
+  
                         </strong>
                       </div>
                     ))}
