@@ -432,7 +432,7 @@ from fastapi.staticfiles import StaticFiles
 DEMO_CLAIM_ID = "CLM-00434"
 _demo_lock = threading.Lock()
 
-FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+FRONTEND_DIST = Path("/opt/render/project/src/frontend/dist")
 
 
 def validate_demo_claim(claim_id: str):
